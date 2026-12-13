@@ -278,6 +278,15 @@ async function buildKb(env) {
   return kb;
 }
 
+// Claude に渡す資料からは活動アーカイブを外す（2026-12-13）。Haiku 5.5 は入力が10万トークンを超えると単価が5倍になり、
+// レース表が増えて決まりごと＋資料が約10.5万トークンになったため。KV に置く kb は全文のままなので、
+// 「○年前の今ごろ」（onThisDay）は今までどおり動く。戻すときは askClaude で kbForPrompt(kb) を kb に戻す
+function kbForPrompt(kb) {
+  const a = kb.indexOf('=== 活動アーカイブ');
+  if (a < 0) return kb;
+  return kb.slice(0, a) + '=== 活動アーカイブ (history.html) ===\nレース表に載っていない昔の活動の記録（2016年の創部から。練習会・定例会・以前の大会など）は、この資料には入っていない。聞かれたら「活動アーカイブのページにまとまっているよ」と history.html を案内する。';
+}
+
 async function getKb(env, ctx) {
   const cached = await env.CHAT_KV.get(KB_KEY);
   if (cached) return cached;
@@ -322,7 +331,7 @@ async function askClaude(env, kb, messages, speakerName, channel = 'site') {
     output_config: { effort: 'low' },
     system: [
       { type: 'text', text: SYSTEM_RULES },
-      { type: 'text', text: 'サイト資料:\n\n' + kb, cache_control: { type: 'ephemeral' } },
+      { type: 'text', text: 'サイト資料:\n\n' + kbForPrompt(kb), cache_control: { type: 'ephemeral' } },
       { type: 'text', text: LONDON_PROFILE + '\n\n今回話していいエピソード:\n' + pickEpisodes(2) + '\n\n' + notFoundParts() + await aliasBlock(env) },
       { type: 'text', text: `今日の日付: ${jstDate()}（日本時間）` + extrasBlock(kb) + featureBlock(channel) + channelBlock(channel) + speakerBlock(speakerName) },
     ],
@@ -717,4 +726,4 @@ export default {
   },
 };
 
-export const _internal = { upcomingChallenges, onThisDay, htmlToText, extractHistoryTable, buildKb, PAGES, lineVerify, lineQuestion, linkPages };
+export const _internal = { upcomingChallenges, onThisDay, htmlToText, extractHistoryTable, buildKb, kbForPrompt, PAGES, lineVerify, lineQuestion, linkPages };
